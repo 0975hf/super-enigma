@@ -215,6 +215,8 @@ local SkyboxNames = {"Default","Afternoon","Blue Space","Classic Roblox","Cloudy
 local Settings = {
     -- Aim
     AimbotEnabled = false,
+    AimKey = "C",
+    AimMode = "Hold", -- "Hold" or "Toggle"
     TeamCheck = false,
     AimPart = "Head",
     Smoothness = 5,
@@ -532,11 +534,17 @@ CloseBtn.Parent = TitleBar
 roundify(CloseBtn, 6)
 
 local menuOpen = true
+local activeDropFrame = nil  -- tracks the currently open dropdown
 
 local function setMenuVisible(vis)
     menuOpen = vis
     MainFrame.Visible = vis
     tweenProp(blurEffect, {Size = vis and 12 or 0}, 0.3)
+    -- Close any open dropdown when menu hides
+    if not vis and activeDropFrame then
+        activeDropFrame.Visible = false
+        activeDropFrame = nil
+    end
 end
 
 CloseBtn.MouseButton1Click:Connect(function()
@@ -865,8 +873,6 @@ local function createDropdown(parent, text, key, options, ord, callback)
     holder.BackgroundTransparency = 0.2
     holder.BorderSizePixel = 0
     holder.LayoutOrder = ord or 0
-    holder.ClipsDescendants = false
-    holder.ZIndex = 5
     holder.Parent = parent
     roundify(holder, 6)
 
@@ -891,23 +897,18 @@ local function createDropdown(parent, text, key, options, ord, callback)
     selBtn.TextSize = 10
     selBtn.TextColor3 = COLORS.text
     selBtn.AutoButtonColor = false
-    selBtn.ZIndex = 5
     selBtn.Parent = holder
     roundify(selBtn, 4)
 
-    local maxVisible = math.min(#options, 8)
-    local dropFrame = Instance.new("ScrollingFrame")
-    dropFrame.Size = UDim2.new(0.48, 0, 0, maxVisible * 22)
-    dropFrame.Position = UDim2.new(0.50, 0, 1, 2)
+    -- Parent dropdown to ScreenGui so it floats above everything (not clipped by ScrollingFrame)
+    local maxVisible = math.min(#options, 6)
+    local dropFrame = Instance.new("Frame")
+    dropFrame.Size = UDim2.new(0, 140, 0, maxVisible * 24)
     dropFrame.BackgroundColor3 = COLORS.card
     dropFrame.BorderSizePixel = 0
     dropFrame.Visible = false
-    dropFrame.ZIndex = 20
-    dropFrame.ScrollBarThickness = 2
-    dropFrame.ScrollBarImageColor3 = COLORS.dim
-    dropFrame.CanvasSize = UDim2.new(0, 0, 0, #options * 22)
-    dropFrame.AutomaticCanvasSize = Enum.AutomaticSize.None
-    dropFrame.Parent = holder
+    dropFrame.ZIndex = 100
+    dropFrame.Parent = ScreenGui
     roundify(dropFrame, 4)
     addStroke(dropFrame, COLORS.divider, 1)
 
@@ -915,21 +916,20 @@ local function createDropdown(parent, text, key, options, ord, callback)
     dLayout.SortOrder = Enum.SortOrder.LayoutOrder
     dLayout.Parent = dropFrame
 
-    local open = false
-
     for i, opt in ipairs(options) do
         local ob = Instance.new("TextButton")
-        ob.Size = UDim2.new(1, 0, 0, 22)
+        ob.Size = UDim2.new(1, 0, 0, 24)
         ob.BackgroundColor3 = COLORS.card
         ob.BackgroundTransparency = 0
         ob.BorderSizePixel = 0
-        ob.Text = opt
+        ob.Text = "  " .. opt
         ob.FontFace = FONT
-        ob.TextSize = 10
+        ob.TextSize = 11
         ob.TextColor3 = COLORS.text
+        ob.TextXAlignment = Enum.TextXAlignment.Left
         ob.AutoButtonColor = false
         ob.LayoutOrder = i
-        ob.ZIndex = 21
+        ob.ZIndex = 101
         ob.Parent = dropFrame
 
         ob.MouseEnter:Connect(function() ob.BackgroundColor3 = COLORS.cardHover end)
@@ -938,14 +938,94 @@ local function createDropdown(parent, text, key, options, ord, callback)
             Settings[key] = opt
             selBtn.Text = " " .. opt .. " v"
             dropFrame.Visible = false
-            open = false
+            activeDropFrame = nil
             if callback then pcall(callback, opt) end
         end)
     end
 
     selBtn.MouseButton1Click:Connect(function()
-        open = not open
-        dropFrame.Visible = open
+        -- Close any other open dropdown
+        if activeDropFrame and activeDropFrame ~= dropFrame then
+            activeDropFrame.Visible = false
+        end
+
+        local isOpen = dropFrame.Visible
+        if isOpen then
+            dropFrame.Visible = false
+            activeDropFrame = nil
+        else
+            -- Position dropdown below the button on screen
+            local absPos = selBtn.AbsolutePosition
+            local absSize = selBtn.AbsoluteSize
+            dropFrame.Position = UDim2.new(0, absPos.X, 0, absPos.Y + absSize.Y + 2)
+            dropFrame.Size = UDim2.new(0, absSize.X, 0, maxVisible * 24)
+            dropFrame.Visible = true
+            activeDropFrame = dropFrame
+        end
+    end)
+end
+
+-- Keybind picker: click it, press any key to bind
+local function createKeybind(parent, text, key, ord, callback)
+    local holder = Instance.new("Frame")
+    holder.Size = UDim2.new(1, 0, 0, 30)
+    holder.BackgroundColor3 = COLORS.card
+    holder.BorderSizePixel = 0
+    holder.LayoutOrder = ord or 0
+    holder.Parent = parent
+    roundify(holder, 6)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0.55, 0, 1, 0)
+    lbl.Position = UDim2.new(0, 10, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = text
+    lbl.FontFace = FONT
+    lbl.TextSize = 11
+    lbl.TextColor3 = COLORS.text
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = holder
+
+    local bindBtn = Instance.new("TextButton")
+    bindBtn.Size = UDim2.new(0.38, 0, 0, 22)
+    bindBtn.Position = UDim2.new(0.58, 0, 0.5, -11)
+    bindBtn.BackgroundColor3 = COLORS.slider_bg
+    bindBtn.BorderSizePixel = 0
+    bindBtn.Text = "[ " .. tostring(Settings[key]) .. " ]"
+    bindBtn.FontFace = FONT_SEMI
+    bindBtn.TextSize = 10
+    bindBtn.TextColor3 = COLORS.accent
+    bindBtn.AutoButtonColor = false
+    bindBtn.Parent = holder
+    roundify(bindBtn, 4)
+
+    local listening = false
+    local conn = nil
+
+    bindBtn.MouseButton1Click:Connect(function()
+        if listening then return end
+        listening = true
+        bindBtn.Text = "[ ... ]"
+        bindBtn.TextColor3 = rgb(255, 200, 80)
+
+        conn = UserInputService.InputBegan:Connect(function(input, gpe)
+            if input.UserInputType == Enum.UserInputType.Keyboard then
+                local name = input.KeyCode.Name
+                Settings[key] = name
+                bindBtn.Text = "[ " .. name .. " ]"
+                bindBtn.TextColor3 = COLORS.accent
+                listening = false
+                if conn then conn:Disconnect(); conn = nil end
+                if callback then pcall(callback, name) end
+            elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+                Settings[key] = "Mouse2"
+                bindBtn.Text = "[ Mouse2 ]"
+                bindBtn.TextColor3 = COLORS.accent
+                listening = false
+                if conn then conn:Disconnect(); conn = nil end
+                if callback then pcall(callback, "Mouse2") end
+            end
+        end)
     end)
 end
 
@@ -1050,13 +1130,15 @@ local miscPage = createTab("Misc", "~", 5)
 -- ============ AIM TAB ============
 createSection(aimPage, "Aimbot", 1)
 createToggle(aimPage, "Aimbot", "AimbotEnabled", 2)
-createToggle(aimPage, "Silent Aim", "SilentAim", 3)
-createToggle(aimPage, "Team Check", "TeamCheck", 4)
-createSlider(aimPage, "Smoothness", "Smoothness", 1, 20, 1, 5)
-createDropdown(aimPage, "Aim Part", "AimPart", {"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso"}, 6)
-createSection(aimPage, "FOV Circle", 7)
-createToggle(aimPage, "Show FOV", "ShowFOV", 8)
-createSlider(aimPage, "FOV Radius", "FOVRadius", 30, 500, 10, 9)
+createKeybind(aimPage, "Aim Key", "AimKey", 3)
+createDropdown(aimPage, "Aim Mode", "AimMode", {"Hold", "Toggle"}, 4)
+createToggle(aimPage, "Silent Aim", "SilentAim", 5)
+createToggle(aimPage, "Team Check", "TeamCheck", 6)
+createSlider(aimPage, "Smoothness", "Smoothness", 1, 20, 1, 7)
+createDropdown(aimPage, "Aim Part", "AimPart", {"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso"}, 8)
+createSection(aimPage, "FOV Circle", 9)
+createToggle(aimPage, "Show FOV", "ShowFOV", 10)
+createSlider(aimPage, "FOV Radius", "FOVRadius", 30, 500, 10, 11)
 
 -- ============ ESP TAB ============
 createSection(espPage, "Master", 1)
@@ -1263,6 +1345,11 @@ local BONES_R6 = {
 local function makeESP(plr)
     if espCache[plr] or not Drawing then return end
     local d = {}
+
+    -- Black outline behind box (slim, 1px bigger on each side)
+    d.boxOutline = Drawing.new("Square")
+    d.boxOutline.Thickness = 3; d.boxOutline.Filled = false; d.boxOutline.Color = rgb(0, 0, 0); d.boxOutline.Visible = false
+
     d.box = Drawing.new("Square")
     d.box.Thickness = 1; d.box.Filled = false; d.box.Color = COLORS.accent; d.box.Visible = false
 
@@ -1341,13 +1428,19 @@ local function updateESP()
         -- Cached team color (updated once per second, not per frame)
         local espColor = getPlayerColor(plr)
 
-        -- Box
+        -- Box with slim black outline
         if Settings.BoxESP then
+            -- Black outline (drawn first, behind — 1px bigger on each side)
+            d.boxOutline.Size = Vector2.new(w + 2, h + 2)
+            d.boxOutline.Position = Vector2.new(cx - w/2 - 1, cy - h/2 - 1)
+            d.boxOutline.Color = rgb(0, 0, 0)
+            d.boxOutline.Visible = true
+
             d.box.Size = Vector2.new(w, h)
             d.box.Position = Vector2.new(cx - w/2, cy - h/2)
             d.box.Color = espColor
             d.box.Visible = true
-        else d.box.Visible = false end
+        else d.box.Visible = false; d.boxOutline.Visible = false end
 
         -- Name
         if Settings.NameESP then
@@ -1650,6 +1743,42 @@ end
 -- ============== SPINBOT ==============
 local spinAngle = 0
 
+-- ============== AIMBOT KEY SYSTEM ==============
+local aimActive = false
+local aimToggled = false
+
+local function isAimKeyInput(input)
+    local key = Settings.AimKey
+    if key == "Mouse2" then
+        return input.UserInputType == Enum.UserInputType.MouseButton2
+    end
+    -- Match any KeyCode by name
+    local ok, kc = pcall(function() return Enum.KeyCode[key] end)
+    if ok and kc then
+        return input.KeyCode == kc
+    end
+    return false
+end
+
+UserInputService.InputBegan:Connect(function(input, gpe)
+    if gpe then return end
+    if not Settings.AimbotEnabled then return end
+    if not isAimKeyInput(input) then return end
+
+    if Settings.AimMode == "Toggle" then
+        aimToggled = not aimToggled
+        aimActive = aimToggled
+    else -- Hold
+        aimActive = true
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input, _)
+    if Settings.AimMode == "Hold" and isAimKeyInput(input) then
+        aimActive = false
+    end
+end)
+
 -- ============== MAIN LOOP ==============
 local lastFOV = Settings.CustomFOV
 local gunModTick = 0
@@ -1671,8 +1800,8 @@ RunService.RenderStepped:Connect(function(dt)
     -- Team color cache refresh (once per second)
     refreshTeamColors()
 
-    -- Aimbot
-    if Settings.AimbotEnabled and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+    -- Aimbot (supports Hold/Toggle with custom key)
+    if Settings.AimbotEnabled and aimActive then
         local t = getClosestPlayer()
         if t and t.Character then
             local part = t.Character:FindFirstChild(Settings.AimPart) or t.Character:FindFirstChild("HumanoidRootPart")
